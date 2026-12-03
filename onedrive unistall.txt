@@ -1,0 +1,95 @@
+Remove-Item -Path "HKCU:\Software\Microsoft\OneDrive" -Recurse -Force -ErrorAction SilentlyContinue
+
+Remove-Item -Path "HKLM:\SOFTWARE\Microsoft\OneDrive" -Recurse -Force -ErrorAction SilentlyContinue
+
+Remove-Item -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\OneDrive" -Recurse -Force -ErrorAction SilentlyContinue
+
+
+
+
+# ==========================================
+# LIMPIEZA COMPLETA DE ONEDRIVE
+# ==========================================
+
+Write-Host ""
+Write-Host "==========================================" -ForegroundColor Cyan
+Write-Host " Limpiando rastros de OneDrive"
+Write-Host "==========================================" -ForegroundColor Cyan
+
+# Detener procesos
+Get-Process OneDrive -ErrorAction SilentlyContinue | Stop-Process -Force
+
+# Desinstalar OneDrive si existe
+$OneDriveSetup = "$env:SystemRoot\System32\OneDriveSetup.exe"
+
+if (Test-Path $OneDriveSetup) {
+    Write-Host "Desinstalando OneDrive..."
+    Start-Process $OneDriveSetup "/uninstall" -Wait
+}
+
+# Eliminar carpetas comunes
+$Folders = @(
+    "$env:LOCALAPPDATA\Microsoft\OneDrive",
+    "$env:PROGRAMDATA\Microsoft OneDrive",
+    "$env:ProgramFiles\Microsoft OneDrive",
+    "${env:ProgramFiles(x86)}\Microsoft OneDrive",
+    "$env:USERPROFILE\OneDrive",
+    "$env:SystemDrive\OneDriveTemp"
+)
+
+foreach ($Folder in $Folders) {
+    if (Test-Path $Folder) {
+        Write-Host "Eliminando: $Folder"
+        Remove-Item $Folder -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
+# Eliminar claves comunes
+$RegKeys = @(
+    "HKCU:\Software\Microsoft\OneDrive",
+    "HKLM:\SOFTWARE\Microsoft\OneDrive",
+    "HKLM:\SOFTWARE\WOW6432Node\Microsoft\OneDrive",
+    "HKLM:\SOFTWARE\Policies\Microsoft\Windows\OneDrive"
+)
+
+foreach ($Key in $RegKeys) {
+    if (Test-Path $Key) {
+        Write-Host "Eliminando registro: $Key"
+        Remove-Item $Key -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
+# Eliminar entradas de desinstalación que contengan OneDrive
+$UninstallPaths = @(
+    "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall",
+    "HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall",
+    "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall"
+)
+
+foreach ($Path in $UninstallPaths) {
+
+    Get-ChildItem $Path -ErrorAction SilentlyContinue | ForEach-Object {
+
+        try {
+            $App = Get-ItemProperty $_.PSPath -ErrorAction Stop
+
+            if (
+                $App.DisplayName -like "*OneDrive*" -or
+                $App.Publisher -like "*Microsoft*" -and
+                $App.DisplayName -match "OneDrive"
+            ) {
+                Write-Host "Eliminando entrada: $($App.DisplayName)"
+                Remove-Item $_.PSPath -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+        catch {}
+    }
+}
+
+# Limpiar paquetes APPX
+Get-AppxPackage *OneDrive* -AllUsers | Remove-AppxPackage -ErrorAction SilentlyContinue
+
+Write-Host ""
+Write-Host "==========================================" -ForegroundColor Green
+Write-Host " Limpieza finalizada"
+Write-Host "==========================================" -ForegroundColor Green
